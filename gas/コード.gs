@@ -71,7 +71,7 @@ function newSeasonUrl() {
 }
 
 // サイトの表示バージョン（デプロイ反映確認用。ページ最下部に表示される）
-const SITE_VER = "site v125";
+const SITE_VER = "site v126";
 
 // サイトパスワード（空ならパスワードなし）
 const SITE_PASSWORD = "pingpong";
@@ -6917,7 +6917,8 @@ function hrKind_(runs) {
 
 /**
  * HR集ツール用: シーズンのホームラン一覧（記録の順）。その選手のシーズン何号かも付ける。
- * game は同じ日の何試合目か（全試合経過で日付が変わる・回が戻る所で次の試合と数える）
+ * game は同じ日の何試合目か（全試合経過で日付が変わる・回が戻る所で次の試合と数える）。
+ * スコア表示用に、打席前の得点（先攻 sf・後攻 ss）、カウント（"B-S"）、チーム名（f 先攻・s 後攻）も付ける
  */
 function hrList_(label) {
   const s = seasonList().filter(function (x) { return !x.statsSheet && (x.label === label || x.id === label); })[0];
@@ -6926,18 +6927,31 @@ function hrList_(label) {
     const book = ss(), L = layoutOf(book), sh = book.getSheetByName(ALL_GAMES);
     if (!sh || sh.getLastRow() < 2) return { ok: true, season: s.label, hrs: [] };
     const v = sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(28, sh.getMaxColumns())).getValues();
-    const no = {}, hrs = [];
-    let prev = null, game = 0;
+    // 1) 試合ごとに分ける（チーム名は試合の両方の先発投手から決まるので、先に試合をまとめる）
+    const games = [];
+    let prev = null, cur = null;
     v.forEach(function (a) {
       if (String(a[L.batter] || "") === "") return;
       const r = rowObj(a, L), d = ymd(a[0]).slice(0, 10);
-      if (!prev || d !== prev.d) game = 1;
-      else if (r.inning < prev.inn) game++;
+      if (!prev || d !== prev.d || r.inning < prev.inn) {
+        cur = { d: d, k: prev && d === prev.d ? cur.k + 1 : 1, rows: [] };
+        games.push(cur);
+      }
       prev = { d: d, inn: r.inning };
-      if (r.result !== "4塁打") return;
-      no[r.batter] = (no[r.batter] || 0) + 1;
-      hrs.push({ date: d, game: game, inning: r.inning, tb: r.tb, outs: r.outs, bases: basesText_(r.bases),
-        batter: r.batter, pitcher: r.pitcher, runs: r.runs, kind: hrKind_(r.runs), dir: DIR_NAME_[r.dir] || "", no: no[r.batter] });
+      r.sf = +a[L.sf] || 0; r.ss = +a[L.ss] || 0;
+      cur.rows.push(r);
+    });
+    // 2) ホームランを拾い、選手ごとに何号かを数える
+    const no = {}, hrs = [];
+    games.forEach(function (g) {
+      const tn = teamNames(g.rows);
+      g.rows.forEach(function (r) {
+        if (r.result !== "4塁打") return;
+        no[r.batter] = (no[r.batter] || 0) + 1;
+        hrs.push({ date: g.d, game: g.k, inning: r.inning, tb: r.tb, outs: r.outs, bases: basesText_(r.bases),
+          batter: r.batter, pitcher: r.pitcher, runs: r.runs, kind: hrKind_(r.runs), dir: DIR_NAME_[r.dir] || "", no: no[r.batter],
+          count: r.count, sf: r.sf, ss: r.ss, f: tn.f, s: tn.s });
+      });
     });
     return { ok: true, season: s.label, hrs: hrs };
   });
