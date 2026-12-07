@@ -71,7 +71,7 @@ function newSeasonUrl() {
 }
 
 // サイトの表示バージョン（デプロイ反映確認用。ページ最下部に表示される）
-const SITE_VER = "site v124";
+const SITE_VER = "site v125";
 
 // サイトパスワード（空ならパスワードなし）
 const SITE_PASSWORD = "pingpong";
@@ -122,6 +122,8 @@ function doGet(e) {
   if (p.action === "song") return json(getSong(p.id));
   // 試合一覧（書き出したページ）が、試合中の枠だけを聞き直しに来る
   if (p.action === "live") return json({ ok: true, html: rawHtml(liveCardsHtml_(siteUrl()).html) });
+  // HR集ツール（PC）が、シーズンのホームラン一覧をテロップ用に読みに来る
+  if (p.action === "hrlist") return json(hrList_(p.season));
 
   // スコアブック記録ページ（ブラウザ版・試合前セットアップ〜1球速報〜試合終了保存）
   // renderRecord() は完全なHTMLを自前で組み立てて返すため、page()やraw=1のURL置換は経由しない
@@ -6911,6 +6913,34 @@ const GAME_CSS_ = '<style>' +
 /** 本塁打の種類（打点ではなく、その打席で入った点数で決める） */
 function hrKind_(runs) {
   return runs >= 4 ? "満塁" : runs === 3 ? "3ラン" : runs === 2 ? "2ラン" : "ソロ";
+}
+
+/**
+ * HR集ツール用: シーズンのホームラン一覧（記録の順）。その選手のシーズン何号かも付ける。
+ * game は同じ日の何試合目か（全試合経過で日付が変わる・回が戻る所で次の試合と数える）
+ */
+function hrList_(label) {
+  const s = seasonList().filter(function (x) { return !x.statsSheet && (x.label === label || x.id === label); })[0];
+  if (!s) return { ok: false, error: "シーズンが見つかりません: " + label };
+  return withSeason_(s.id, function () {
+    const book = ss(), L = layoutOf(book), sh = book.getSheetByName(ALL_GAMES);
+    if (!sh || sh.getLastRow() < 2) return { ok: true, season: s.label, hrs: [] };
+    const v = sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(28, sh.getMaxColumns())).getValues();
+    const no = {}, hrs = [];
+    let prev = null, game = 0;
+    v.forEach(function (a) {
+      if (String(a[L.batter] || "") === "") return;
+      const r = rowObj(a, L), d = ymd(a[0]).slice(0, 10);
+      if (!prev || d !== prev.d) game = 1;
+      else if (r.inning < prev.inn) game++;
+      prev = { d: d, inn: r.inning };
+      if (r.result !== "4塁打") return;
+      no[r.batter] = (no[r.batter] || 0) + 1;
+      hrs.push({ date: d, game: game, inning: r.inning, tb: r.tb, outs: r.outs, bases: basesText_(r.bases),
+        batter: r.batter, pitcher: r.pitcher, runs: r.runs, kind: hrKind_(r.runs), dir: DIR_NAME_[r.dir] || "", no: no[r.batter] });
+    });
+    return { ok: true, season: s.label, hrs: hrs };
+  });
 }
 
 /** 塁の表示（"一塁"〜"満塁"）。走者なしは "" */
