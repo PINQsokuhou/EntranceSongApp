@@ -71,7 +71,7 @@ function newSeasonUrl() {
 }
 
 // サイトの表示バージョン（デプロイ反映確認用。ページ最下部に表示される）
-const SITE_VER = "site v126";
+const SITE_VER = "site v127";
 
 // サイトパスワード（空ならパスワードなし）
 const SITE_PASSWORD = "pingpong";
@@ -123,7 +123,7 @@ function doGet(e) {
   // 試合一覧（書き出したページ）が、試合中の枠だけを聞き直しに来る
   if (p.action === "live") return json({ ok: true, html: rawHtml(liveCardsHtml_(siteUrl()).html) });
   // HR集ツール（PC）が、シーズンのホームラン一覧をテロップ用に読みに来る
-  if (p.action === "hrlist") return json(hrList_(p.season));
+  if (p.action === "hrlist") return json(withRenderMemo_(function () { return hrList_(p.season); }));
 
   // スコアブック記録ページ（ブラウザ版・試合前セットアップ〜1球速報〜試合終了保存）
   // renderRecord() は完全なHTMLを自前で組み立てて返すため、page()やraw=1のURL置換は経由しない
@@ -6941,16 +6941,28 @@ function hrList_(label) {
       r.sf = +a[L.sf] || 0; r.ss = +a[L.ss] || 0;
       cur.rows.push(r);
     });
-    // 2) ホームランを拾い、選手ごとに何号かを数える
+    // 2) ホームランを拾い、選手ごとに何号かを数える。
+    //    その試合の動画（タイムスタンプシートのリンク）と、その打席の秒数（打席の時刻＋ずれ）も付ける
+    const byDate = gamesByDate();
     const no = {}, hrs = [];
     games.forEach(function (g) {
       const tn = teamNames(g.rows);
+      const list = byDate[g.d] || [];
+      const sheet = (list.filter(function (x) { return x.k === g.k; })[0] || list[g.k - 1] || {}).n || "";
+      const ts = sheet ? getTsInfo_(sheet) : { text: "", url: "", off: 0 };
+      const vid = youtubeIdOf_(ts.url);
+      const pa = vid ? tsPaTimes_(ts.text) : null;
+      const seen = {};
       g.rows.forEach(function (r) {
+        const who = normName(r.batter), key = r.tb + "|" + who;
+        seen[key] = (seen[key] || 0) + 1;
         if (r.result !== "4塁打") return;
         no[r.batter] = (no[r.batter] || 0) + 1;
+        const t = pa && pa[r.tb] && pa[r.tb][who] ? pa[r.tb][who][seen[key] - 1] : undefined;
         hrs.push({ date: g.d, game: g.k, inning: r.inning, tb: r.tb, outs: r.outs, bases: basesText_(r.bases),
           batter: r.batter, pitcher: r.pitcher, runs: r.runs, kind: hrKind_(r.runs), dir: DIR_NAME_[r.dir] || "", no: no[r.batter],
-          count: r.count, sf: r.sf, ss: r.ss, f: tn.f, s: tn.s });
+          count: r.count, sf: r.sf, ss: r.ss, f: tn.f, s: tn.s,
+          sheet: sheet, vid: vid, sec: (t === undefined || t + ts.off < 0) ? null : t + ts.off });
       });
     });
     return { ok: true, season: s.label, hrs: hrs };
