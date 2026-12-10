@@ -71,7 +71,7 @@ function newSeasonUrl() {
 }
 
 // サイトの表示バージョン（デプロイ反映確認用。ページ最下部に表示される）
-const SITE_VER = "site v128";
+const SITE_VER = "site v129";
 
 // サイトパスワード（空ならパスワードなし）
 const SITE_PASSWORD = "pingpong";
@@ -7310,7 +7310,7 @@ function tsFit_(raw, part, len) {
 
 function autoTsLinks_(apply) {
   const videos = ytTsVideos_();
-  const out = [], made = [], none = [], noRaw = [];
+  const out = [], made = [], none = [], noRaw = [], keep = [];
   let total = 0;
   const fmt = function (s) {
     const a = Math.abs(s);
@@ -7353,6 +7353,8 @@ function autoTsLinks_(apply) {
           (best.sameDay ? "" : " ※ 動画名の日付が試合と違います") +
           (same ? " ／ 登録済み" : (nowUrl ? " ／ 今の登録: " + nowUrl + " " + fmt(nowOff) : "")));
         if (same) return;
+        // すでに別の動画・ずれが登録されている試合は、手で直した値かもしれないので書き換えない（ログに出すだけ）
+        if (nowUrl) { keep.push(out.pop().replace(/^  /, "  ※ ")); return; }
         total++;
         if (apply) {
           sh.getRange(i + 2, 4, 1, 2).setValues([[url, best.m.off]]);
@@ -7430,6 +7432,7 @@ function autoTsLinks_(apply) {
     publishAllSoon();
   }
   const msg = (apply ? "動画とずれを登録しました: " : "登録する試合（まだ変更していません）: ") + total + " 試合\n" + out.join("\n") +
+    (keep.length ? "\n\nすでに登録があるので書き換えない試合（概要欄から計算した値と今の登録が違う）: " + keep.length + " 試合\n" + keep.join("\n") : "") +
     (made.length ? "\n\n記録の時刻が無かったので、概要欄の本文からタイムスタンプを作る試合: " + made.length + " 試合\n" + made.join("\n") : "") +
     (none.length ? "\n\n動画が見つからなかった試合（概要欄にタイムスタンプが無いなど）: " + none.length + " 試合\n" + none.join("\n") : "") +
     (noRaw.length ? "\n\nタイムスタンプのシートに打席の時刻が無い試合: " + noRaw.length + " 試合\n" + noRaw.join("\n") : "") +
