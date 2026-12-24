@@ -71,7 +71,7 @@ function newSeasonUrl() {
 }
 
 // サイトの表示バージョン（デプロイ反映確認用。ページ最下部に表示される）
-const SITE_VER = "site v129";
+const SITE_VER = "site v130";
 
 // サイトパスワード（空ならパスワードなし）
 const SITE_PASSWORD = "pingpong";
@@ -121,7 +121,7 @@ function doGet(e) {
   if (p.action === "roster") return json(getRoster());
   if (p.action === "song") return json(getSong(p.id));
   // 試合一覧（書き出したページ）が、試合中の枠だけを聞き直しに来る
-  if (p.action === "live") return json({ ok: true, html: rawHtml(liveCardsHtml_(siteUrl()).html) });
+  if (p.action === "live") return json({ ok: true, html: rawHtml(highlightNames_(liveCardsHtml_(siteUrl()).html)) });
   // HR集ツール（PC）が、シーズンのホームラン一覧をテロップ用に読みに来る
   if (p.action === "hrlist") return json(withRenderMemo_(function () { return hrList_(p.season); }));
 
@@ -3263,7 +3263,7 @@ function commitBatched_(files, label, note) {
 // 試合を保存すると cur / その月 / career に「古くなった」印（時刻）を付ける。
 // 印は書き出し中に付け直されることがあるので、作り始めたときの時刻と同じときだけ消す
 // （書き出し中に次の試合が保存されても、その試合を取りこぼさない）。
-const PUB_VER = "12";               // ページの見た目を変えたら上げる。全ページを作り直す
+const PUB_VER = "13";              // ページの見た目を変えたら上げる。全ページを作り直す
 const PUB_DONE_KEY = "pubDone";    // { ジョブ名: PUB_VER }
 const PUB_DIRTY_KEY = "pubDirty";  // { ジョブ名: 印を付けた時刻 }
 const PUB_CUR_KEY = "pubCur";      // 途中まで進んだジョブ "名前#件数#印の時刻"
@@ -6382,6 +6382,28 @@ function statsSwitch_(P, S, SUB, CN, TY) {
   };
 }
 
+// ---- 特定の選手名だけ文字色を変える ----
+// ページの本文で、この名前（フルネーム表示も含む）を青い文字にする。
+// タグの中（リンク先・属性）と、script/style/title/textarea/select の中身は触らない
+// （select の選択肢や JS の文字列を壊さないため）。
+const BLUE_NAME_RE = /鵜飼[ 　]?泰佑|鵜飼/g;
+
+function highlightNames_(html) {
+  const PROTECT = /<(script|style|textarea|title|select)\b[\s\S]*?<\/\1\s*>/gi;
+  let out = "", last = 0, m;
+  while ((m = PROTECT.exec(html))) {
+    out += highlightText_(html.slice(last, m.index)) + m[0];
+    last = PROTECT.lastIndex;
+  }
+  return out + highlightText_(html.slice(last));
+}
+
+function highlightText_(s) {
+  return s.split(/(<[^>]*>)/).map(function (part) {
+    return part.charAt(0) === "<" ? part : part.replace(BLUE_NAME_RE, '<span class="ub">$&</span>');
+  }).join("");
+}
+
 function page(title, body, autoRefresh) {
   return '<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
@@ -6476,12 +6498,27 @@ function page(title, body, autoRefresh) {
     '.emb{padding:2px 0 10px}' +
     '.ytm{margin-left:auto;flex:none;color:#9fa3ad;font-size:.72em;line-height:1;text-decoration:none;' +
     'border:1px solid #33343c;border-radius:999px;padding:4px 10px}' +
+    // 鵜飼の名前: 深い青のグラデーションに淡い光が流れる「キラキラ」文字
+    '.ub{font-weight:700;' +
+    // 深いロイヤルブルーが地の色。黒背景に沈まないよう、青い光の縁取りを強めにしている
+    // 光が途切れず流れ続けるよう、グラデーションは「左端と右端が同じ色」の繰り返し模様にし、
+    // 模様1枚ぶん（文字幅の2倍）だけずらして1周させる。1枚に光が2本あるので、文字の上には
+    // いつもどこかに光がある。斜めにすると模様の継ぎ目が出るので水平（90deg）にしている
+    'background:linear-gradient(90deg,#1c3ad8 0%,#2f5cff 17%,#c4d8ff 25%,#2f5cff 33%,#1c3ad8 50%,' +
+    '#2f5cff 67%,#c4d8ff 75%,#2f5cff 83%,#1c3ad8 100%);' +
+    'background-size:200% 100%;background-repeat:repeat-x;' +
+    '-webkit-background-clip:text;background-clip:text;' +
+    'color:transparent;-webkit-text-fill-color:transparent;' +
+    'filter:drop-shadow(0 0 4px rgba(70,120,255,.75));animation:ubs 3s linear infinite}' +
+    '@keyframes ubs{from{background-position:200% 0}to{background-position:0 0}}' +
+    // 動きを減らす設定の端末では光を止め、グラデーションだけにする
+    '@media (prefers-reduced-motion:reduce){.ub{animation:none;background-position:50% 0}}' +
     '</style></head><body>' + (SITE_PASSWORD ? '<div id="gate" style="max-width:320px;margin:80px auto;text-align:center">' +
     '<h2 style="color:#e9e9ec">🔒 パスワードを入力</h2>' +
     '<input id="pw" type="password" placeholder="パスワード" style="width:100%;padding:12px;border-radius:10px;border:1px solid #33343c;background:#17181d;color:#e9e9ec;font-size:1em;margin:12px 0">' +
     '<button onclick="chk()" style="width:100%;padding:12px;border-radius:10px;border:none;background:#2f6fdd;color:#fff;font-size:1em;font-weight:700;cursor:pointer">入場</button>' +
     '<p id="err" style="color:#e5484d;font-size:.85em;margin-top:8px"></p></div>' : '') +
-    '<div id="main" class="wrap"' + (SITE_PASSWORD ? ' style="display:none"' : '') + '>' + body +
+    '<div id="main" class="wrap"' + (SITE_PASSWORD ? ' style="display:none"' : '') + '>' + highlightNames_(body) +
     '<p class="foot">ピンポン野球サークル 速報 (' + SITE_VER + ')</p></div>' +
     (SITE_PASSWORD ? '<script>' +
     'var P="' + SITE_PASSWORD + '";' +
